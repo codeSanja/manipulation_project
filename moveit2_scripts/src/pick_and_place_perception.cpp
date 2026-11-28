@@ -73,8 +73,8 @@ public:
                 object_y_, object_z_);
 
     RCLCPP_INFO(LOGGER, "Going to Pre-grasp Position...");
-    setup_goal_pose_target(+0.340, -0.020, +0.264, -1.000, +0.000, +0.000,
-                           +0.000);
+    setup_goal_pose_target(object_x_, object_y_, +0.264, -1.000, +0.000,
+                           +0.000, +0.000);
     plan_trajectory_kinematics();
     execute_trajectory_kinematics();
 
