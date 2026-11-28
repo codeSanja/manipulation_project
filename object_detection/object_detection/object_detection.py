@@ -1,10 +1,12 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import PointCloud2
+from visualization_msgs.msg import Marker, MarkerArray
 import pcl
 import numpy as np
 import tf2_ros
 from tf2_ros import TransformException, ConnectivityException
+from custom_msgs.msg import DetectedSurfaces
 
 
 class ObjectDetection(Node):
@@ -14,6 +16,14 @@ class ObjectDetection(Node):
             PointCloud2,
             '/wrist_rgbd_depth_sensor/points',
             self.callback,
+            10)
+        self.surface_pub = self.create_publisher(
+            MarkerArray,
+            'surface_markers',
+            10)
+        self.surface_detected_pub = self.create_publisher(
+            DetectedSurfaces,
+            'surface_detected',
             10)
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
@@ -27,6 +37,8 @@ class ObjectDetection(Node):
             return
         plane_indices, plane_coefficients, plane_cloud = self.extract_plane(filtered_cloud_plane)
         surface_clusters, surface_centroids, surface_dimensions = self.extract_clusters(plane_cloud, "Table Surface")
+        self.pub_surface_marker(surface_centroids, surface_dimensions)
+        self.pub_surface_detected(surface_centroids, surface_dimensions)
 
     def from_ros_msg(self, msg: PointCloud2):
         try:
@@ -132,6 +144,51 @@ class ObjectDetection(Node):
             self.get_logger().warning(f"No {cluster_type} clusters extracted...")
 
         return clusters, cluster_centroids, cluster_dimensions
+
+    def pub_surface_marker(self, surface_centroids, surface_dimensions) -> None:
+        marker_array = MarkerArray()
+        surface_thickness = 0.05
+
+        for idx, (centroid, dimensions) in enumerate(zip(surface_centroids, surface_dimensions)):
+            length = float(dimensions[0])
+            width = float(dimensions[1])
+
+            cube_marker = Marker()
+            cube_marker.header.frame_id = "base_link"
+            cube_marker.id = idx
+            cube_marker.type = Marker.CUBE
+            cube_marker.action = Marker.ADD
+            cube_marker.pose.position.x = centroid[0]
+            cube_marker.pose.position.y = centroid[1]
+            cube_marker.pose.position.z = centroid[2] - surface_thickness / 2
+            cube_marker.pose.orientation.w = 1.0
+
+            cube_marker.scale.x = length
+            cube_marker.scale.y = width
+            cube_marker.scale.z = surface_thickness
+
+            cube_marker.color.r = 0.0
+            cube_marker.color.g = 1.0
+            cube_marker.color.b = 0.0
+            cube_marker.color.a = 0.5
+            marker_array.markers.append(cube_marker)
+
+        if marker_array.markers:
+            self.get_logger().info(f"Published {len(marker_array.markers)} surface markers")
+            self.surface_pub.publish(marker_array)
+        else:
+            self.get_logger().warning("No surface markers to publish.")
+
+    def pub_surface_detected(self, centroids, dimensions) -> None:
+        for idx, (centroid, dimension) in enumerate(zip(centroids, dimensions)):
+            surface_msg = DetectedSurfaces()
+            surface_msg.surface_id = idx
+            surface_msg.position.x = centroid[0]
+            surface_msg.position.y = centroid[1]
+            surface_msg.position.z = centroid[2]
+            surface_msg.height = dimension[0]
+            surface_msg.width = dimension[1]
+            self.surface_detected_pub.publish(surface_msg)
 
 
 def main(args=None) -> None:
