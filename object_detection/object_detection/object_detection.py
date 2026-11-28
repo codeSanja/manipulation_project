@@ -6,7 +6,7 @@ import pcl
 import numpy as np
 import tf2_ros
 from tf2_ros import TransformException, ConnectivityException
-from custom_msgs.msg import DetectedSurfaces
+from custom_msgs.msg import DetectedSurfaces, DetectedObjects
 
 
 class ObjectDetection(Node):
@@ -25,20 +25,37 @@ class ObjectDetection(Node):
             DetectedSurfaces,
             'surface_detected',
             10)
+        self.objects_pub = self.create_publisher(
+            MarkerArray,
+            'object_markers',
+            10)
+        self.object_detected_pub = self.create_publisher(
+            DetectedObjects,
+            'object_detected',
+            10)
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
     def callback(self, msg: PointCloud2) -> None:
-        cloud = self.from_ros_msg(msg)
-        if cloud is None:
-            return
-        filtered_cloud_plane = self.filter_cloud(cloud, max_x_dist=1.0, min_height=-0.02, max_height=0.0)
-        if filtered_cloud_plane is None:
-            return
-        plane_indices, plane_coefficients, plane_cloud = self.extract_plane(filtered_cloud_plane)
-        surface_clusters, surface_centroids, surface_dimensions = self.extract_clusters(plane_cloud, "Table Surface")
-        self.pub_surface_marker(surface_centroids, surface_dimensions)
-        self.pub_surface_detected(surface_centroids, surface_dimensions)
+        try:
+            cloud = self.from_ros_msg(msg)
+            if cloud is None:
+                return
+            filtered_cloud_plane = self.filter_cloud(cloud, max_x_dist=1.0, min_height=-0.02, max_height=0.0)
+            filtered_cloud_objects = self.filter_cloud(cloud, max_x_dist=1.0, min_height=0.005, max_height=0.1)
+
+            plane_indices, plane_coefficients, plane_cloud = self.extract_plane(filtered_cloud_plane)
+
+            surface_clusters, surface_centroids, surface_dimensions = self.extract_clusters(plane_cloud, "Table Surface")
+            object_clusters, object_centroids, object_dimensions = self.extract_clusters(filtered_cloud_objects, "Object")
+
+            self.pub_surface_marker(surface_centroids, surface_dimensions)
+            self.pub_object_marker(object_centroids, object_dimensions)
+
+            self.pub_surface_detected(surface_centroids, surface_dimensions)
+            self.pub_object_detected(object_centroids, object_dimensions)
+        except Exception as e:
+            self.get_logger().error(f"Error in callback: {e}")
 
     def from_ros_msg(self, msg: PointCloud2):
         try:
@@ -189,6 +206,49 @@ class ObjectDetection(Node):
             surface_msg.height = dimension[0]
             surface_msg.width = dimension[1]
             self.surface_detected_pub.publish(surface_msg)
+
+    def pub_object_marker(self, object_centroids, object_dimensions) -> None:
+        marker_array = MarkerArray()
+        offset_x = 0.0
+
+        for idx, (centroid, dimensions) in enumerate(zip(object_centroids, object_dimensions)):
+            marker = Marker()
+            marker.header.frame_id = "base_link"
+            marker.id = idx
+            marker.type = Marker.CUBE
+            marker.action = Marker.ADD
+            marker.pose.position.x = float(centroid[0]) + offset_x
+            marker.pose.position.y = float(centroid[1])
+            marker.pose.position.z = float(centroid[2])
+            marker.pose.orientation.w = 1.0
+
+            marker.scale.x = dimensions[0]
+            marker.scale.y = dimensions[1]
+            marker.scale.z = dimensions[2]
+
+            marker.color.r = 1.0
+            marker.color.g = 0.0
+            marker.color.b = 0.0
+            marker.color.a = 0.5
+            marker_array.markers.append(marker)
+
+        if marker_array.markers:
+            self.get_logger().info(f"Published {len(marker_array.markers)} object markers")
+            self.objects_pub.publish(marker_array)
+        else:
+            self.get_logger().warning("No object markers to publish.")
+
+    def pub_object_detected(self, centroids, dimensions) -> None:
+        for idx, (centroid, dimension) in enumerate(zip(centroids, dimensions)):
+            object_msg = DetectedObjects()
+            object_msg.object_id = idx
+            object_msg.position.x = centroid[0]
+            object_msg.position.y = centroid[1]
+            object_msg.position.z = centroid[2]
+            object_msg.height = dimension[0]
+            object_msg.width = dimension[1]
+            object_msg.thickness = dimension[2]
+            self.object_detected_pub.publish(object_msg)
 
 
 def main(args=None) -> None:
