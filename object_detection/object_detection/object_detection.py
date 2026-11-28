@@ -25,10 +25,10 @@ class ObjectDetection(Node):
         filtered_cloud_plane = self.filter_cloud(cloud, max_x_dist=1.0, min_height=-0.02, max_height=0.0)
         if filtered_cloud_plane is None:
             return
-        data = filtered_cloud_plane.to_array()
-        self.get_logger().info(f"Table band: {filtered_cloud_plane.size} points")
-        self.get_logger().info(f"  min x y z: {np.min(data, axis=0)}")
-        self.get_logger().info(f"  max x y z: {np.max(data, axis=0)}")
+        plane_indices, plane_coefficients, plane_cloud = self.extract_plane(filtered_cloud_plane)
+        data = plane_cloud.to_array()
+        self.get_logger().info(f"  plane min x y z: {np.min(data, axis=0)}")
+        self.get_logger().info(f"  plane max x y z: {np.max(data, axis=0)}")
 
     def from_ros_msg(self, msg: PointCloud2):
         try:
@@ -92,6 +92,17 @@ class ObjectDetection(Node):
         except Exception as e:
             self.get_logger().error(f"Error in filter_cloud: {e}")
             return None
+
+    def extract_plane(self, cloud: pcl.PointCloud):
+        seg = cloud.make_segmenter()
+        seg.set_model_type(pcl.SACMODEL_PLANE)
+        seg.set_method_type(pcl.SAC_RANSAC)
+        seg.set_distance_threshold(0.01)
+        indices, coefficients = seg.segment()
+        plane_cloud = cloud.extract(indices)
+        self.get_logger().info(f"Number of inliers: {len(indices)}")
+        self.get_logger().info(f"Plane coefficients: {coefficients}")
+        return indices, coefficients, plane_cloud
 
 
 def main(args=None) -> None:
