@@ -19,13 +19,16 @@ class ObjectDetection(Node):
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
     def callback(self, msg: PointCloud2) -> None:
-        num_points = len(msg.data) // msg.point_step
-        self.get_logger().info(f"Received {num_points} points in frame {msg.header.frame_id}")
         cloud = self.from_ros_msg(msg)
         if cloud is None:
             return
-        data = cloud.to_array()
-        self.get_logger().info(f"Cloud in base_link: {cloud.size} points, z from {np.nanmin(data[:, 2]):.3f} to {np.nanmax(data[:, 2]):.3f}")
+        filtered_cloud_plane = self.filter_cloud(cloud, max_x_dist=1.0, min_height=-0.02, max_height=0.0)
+        if filtered_cloud_plane is None:
+            return
+        data = filtered_cloud_plane.to_array()
+        self.get_logger().info(f"Table band: {filtered_cloud_plane.size} points")
+        self.get_logger().info(f"  min x y z: {np.min(data, axis=0)}")
+        self.get_logger().info(f"  max x y z: {np.max(data, axis=0)}")
 
     def from_ros_msg(self, msg: PointCloud2):
         try:
@@ -76,6 +79,19 @@ class ObjectDetection(Node):
                                     [2*x*y + 2*z*w, 1 - 2*x**2 - 2*z**2, 2*y*z - 2*x*w],
                                     [2*x*z - 2*y*w, 2*y*z + 2*x*w, 1 - 2*x**2 - 2*y**2]])
         return rotation_matrix
+
+    def filter_cloud(self, cloud: pcl.PointCloud, max_x_dist: float, min_height: float, max_height: float):
+        try:
+            indices = []
+            for i in range(cloud.size):
+                point = cloud[i]
+                if (point[0] <= max_x_dist) and (min_height <= point[2] <= max_height):
+                    indices.append(i)
+            filtered_cloud = cloud.extract(indices)
+            return filtered_cloud
+        except Exception as e:
+            self.get_logger().error(f"Error in filter_cloud: {e}")
+            return None
 
 
 def main(args=None) -> None:
