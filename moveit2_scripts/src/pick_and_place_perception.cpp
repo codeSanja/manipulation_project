@@ -72,8 +72,12 @@ public:
     RCLCPP_INFO(LOGGER, "Object detected at x=%.4f y=%.4f z=%.4f", object_x_,
                 object_y_, object_z_);
 
+    double grasp_x = object_x_ + grasp_offset_x_;
+    double grasp_y = object_y_ + grasp_offset_y_;
+    RCLCPP_INFO(LOGGER, "Grasp target x=%.4f y=%.4f", grasp_x, grasp_y);            
+
     RCLCPP_INFO(LOGGER, "Going to Pre-grasp Position...");
-    setup_goal_pose_target(object_x_, object_y_, +0.264, -1.000, +0.000,
+    setup_goal_pose_target(grasp_x, grasp_y, +0.264, -1.000, +0.000,
                            +0.000, +0.000);
     plan_trajectory_kinematics();
     execute_trajectory_kinematics();
@@ -317,6 +321,8 @@ private:
   double object_x_ = 0.0;
   double object_y_ = 0.0;
   double object_z_ = 0.0;
+  const double grasp_offset_x_ = 0.0115;
+  const double grasp_offset_y_ = -0.0092;
   moveit::planning_interface::PlanningSceneInterface planning_scene_interface_;
 };
 
