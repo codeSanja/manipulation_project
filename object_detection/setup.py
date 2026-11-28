@@ -20,6 +20,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'static_transform_publisher = object_detection.static_transform_publisher:main',
         ],
     },
 )
