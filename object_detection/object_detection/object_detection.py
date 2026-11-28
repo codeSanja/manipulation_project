@@ -26,9 +26,7 @@ class ObjectDetection(Node):
         if filtered_cloud_plane is None:
             return
         plane_indices, plane_coefficients, plane_cloud = self.extract_plane(filtered_cloud_plane)
-        data = plane_cloud.to_array()
-        self.get_logger().info(f"  plane min x y z: {np.min(data, axis=0)}")
-        self.get_logger().info(f"  plane max x y z: {np.max(data, axis=0)}")
+        surface_clusters, surface_centroids, surface_dimensions = self.extract_clusters(plane_cloud, "Table Surface")
 
     def from_ros_msg(self, msg: PointCloud2):
         try:
@@ -103,6 +101,37 @@ class ObjectDetection(Node):
         self.get_logger().info(f"Number of inliers: {len(indices)}")
         self.get_logger().info(f"Plane coefficients: {coefficients}")
         return indices, coefficients, plane_cloud
+
+    def extract_clusters(self, cloud: pcl.PointCloud, cluster_type: str):
+        tree = cloud.make_kdtree()
+        ec = cloud.make_EuclideanClusterExtraction()
+        ec.set_ClusterTolerance(0.02)
+        ec.set_MinClusterSize(100)
+        ec.set_MaxClusterSize(80000)
+        ec.set_SearchMethod(tree)
+        cluster_indices = ec.Extract()
+
+        clusters = []
+        cluster_centroids = []
+        cluster_dimensions = []
+
+        for idx, indices in enumerate(cluster_indices):
+            cluster = cloud.extract(indices)
+            centroid = np.mean(cluster, axis=0)
+            min_coords = np.min(cluster, axis=0)
+            max_coords = np.max(cluster, axis=0)
+            dimensions = max_coords - min_coords
+            clusters.append(cluster)
+            cluster_centroids.append(centroid.tolist())
+            cluster_dimensions.append(dimensions.tolist())
+            self.get_logger().info(f"{cluster_type} cluster {idx + 1} has {len(indices)} points.")
+            self.get_logger().info(f"Centroid of {cluster_type} cluster {idx + 1}: {centroid}")
+            self.get_logger().info(f"Dimensions of {cluster_type} cluster {idx + 1}: {dimensions}")
+
+        if not clusters:
+            self.get_logger().warning(f"No {cluster_type} clusters extracted...")
+
+        return clusters, cluster_centroids, cluster_dimensions
 
 
 def main(args=None) -> None:
