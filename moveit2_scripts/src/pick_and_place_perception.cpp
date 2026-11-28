@@ -1,7 +1,12 @@
+#include "custom_msgs/msg/detected_objects.hpp"
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
 #include <moveit/move_group_interface/move_group_interface.h>
+#include <moveit/planning_scene_interface/planning_scene_interface.h>
+#include <moveit_msgs/msg/collision_object.hpp>
+#include <shape_msgs/msg/solid_primitive.hpp>
 #include <thread>
 #include <vector>
 
@@ -21,6 +26,12 @@ public:
         rclcpp::Node::make_shared("move_group_node", node_options);
     executor_.add_node(move_group_node_);
     std::thread([this]() { this->executor_.spin(); }).detach();
+
+    object_sub_ = move_group_node_
+                      ->create_subscription<custom_msgs::msg::DetectedObjects>(
+                          "/object_detected", 10,
+                          std::bind(&PickAndPlace::object_callback, this,
+                                    std::placeholders::_1));
 
     move_group_robot_ = std::make_shared<MoveGroupInterface>(
         move_group_node_, PLANNING_GROUP_ROBOT);
@@ -48,10 +59,19 @@ public:
                   initial_joint_positions_robot_[i]);
     }
 
+    add_table();
+    add_wall();
     RCLCPP_INFO(LOGGER, "Class Initialized: Pick And Place");
   }
 
   void execute_trajectory_plan() {
+    RCLCPP_INFO(LOGGER, "Waiting for /object_detected...");
+    while (rclcpp::ok() && !object_received_) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    RCLCPP_INFO(LOGGER, "Object detected at x=%.4f y=%.4f z=%.4f", object_x_,
+                object_y_, object_z_);
+
     RCLCPP_INFO(LOGGER, "Going to Pre-grasp Position...");
     setup_goal_pose_target(+0.340, -0.020, +0.264, -1.000, +0.000, +0.000,
                            +0.000);
@@ -92,7 +112,6 @@ public:
     plan_trajectory_kinematics();
     execute_trajectory_kinematics();
 
-
     RCLCPP_INFO(LOGGER, "Releasing Object...");
     setup_named_pose_gripper("open");
     plan_trajectory_gripper();
@@ -100,17 +119,81 @@ public:
     std::this_thread::sleep_for(std::chrono::milliseconds(1000));
 
     RCLCPP_INFO(LOGGER, "Going to Initial Position...");
-    setup_joint_value_target(initial_joint_positions_robot_[0],
-                             initial_joint_positions_robot_[1],
-                             initial_joint_positions_robot_[2],
-                             initial_joint_positions_robot_[3],
-                             initial_joint_positions_robot_[4],
-                             initial_joint_positions_robot_[5]);
+    setup_joint_value_target(
+        initial_joint_positions_robot_[0], initial_joint_positions_robot_[1],
+        initial_joint_positions_robot_[2], initial_joint_positions_robot_[3],
+        initial_joint_positions_robot_[4], initial_joint_positions_robot_[5]);
     plan_trajectory_kinematics();
     execute_trajectory_kinematics();
   }
 
 private:
+  void object_callback(const custom_msgs::msg::DetectedObjects::SharedPtr msg) {
+    if (object_received_) {
+      return;
+    }
+    object_x_ = msg->position.x;
+    object_y_ = msg->position.y;
+    object_z_ = msg->position.z;
+    object_received_ = true;
+  }
+
+  void add_table() {
+    moveit_msgs::msg::CollisionObject table;
+    table.header.frame_id = move_group_robot_->getPlanningFrame();
+    table.id = "table";
+
+    shape_msgs::msg::SolidPrimitive box;
+    box.type = shape_msgs::msg::SolidPrimitive::BOX;
+    box.dimensions = {1.23, 1.10, 0.02};
+
+    geometry_msgs::msg::Pose box_pose;
+    box_pose.position.x = 0.335;
+    box_pose.position.y = -0.10;
+    box_pose.position.z = -0.016;
+    box_pose.orientation.w = 1.0;
+
+    table.primitives.push_back(box);
+    table.primitive_poses.push_back(box_pose);
+    table.operation = moveit_msgs::msg::CollisionObject::ADD;
+
+    std_msgs::msg::ColorRGBA color;
+    color.r = 0.80;
+    color.g = 0.80;
+    color.b = 0.80;
+    color.a = 1.0;
+    bool added = planning_scene_interface_.applyCollisionObject(table, color);
+    RCLCPP_INFO(LOGGER, "Table added: %d", added);
+  }
+
+  void add_wall() {
+    moveit_msgs::msg::CollisionObject wall;
+    wall.header.frame_id = move_group_robot_->getPlanningFrame();
+    wall.id = "wall";
+
+    shape_msgs::msg::SolidPrimitive box;
+    box.type = shape_msgs::msg::SolidPrimitive::BOX;
+    box.dimensions = {2.64, 0.15, 2.5};
+
+    geometry_msgs::msg::Pose box_pose;
+    box_pose.position.x = 0.58;
+    box_pose.position.y = 0.579;
+    box_pose.position.z = 0.33;
+    box_pose.orientation.w = 1.0;
+
+    wall.primitives.push_back(box);
+    wall.primitive_poses.push_back(box_pose);
+    wall.operation = moveit_msgs::msg::CollisionObject::ADD;
+
+    std_msgs::msg::ColorRGBA color;
+    color.r = 0.82;
+    color.g = 0.66;
+    color.b = 0.45;
+    color.a = 0.6;
+    bool added = planning_scene_interface_.applyCollisionObject(wall, color);
+    RCLCPP_INFO(LOGGER, "Wall added: %d", added);
+  }
+
   void setup_goal_pose_target(float pos_x, float pos_y, float pos_z,
                               float quat_x, float quat_y, float quat_z,
                               float quat_w) {
@@ -227,6 +310,14 @@ private:
   const double jump_threshold_ = 0.0;
   const double end_effector_step_ = 0.01;
   double plan_fraction_robot_ = 0.0;
+
+  rclcpp::Subscription<custom_msgs::msg::DetectedObjects>::SharedPtr
+      object_sub_;
+  std::atomic<bool> object_received_{false};
+  double object_x_ = 0.0;
+  double object_y_ = 0.0;
+  double object_z_ = 0.0;
+  moveit::planning_interface::PlanningSceneInterface planning_scene_interface_;
 };
 
 int main(int argc, char **argv) {
