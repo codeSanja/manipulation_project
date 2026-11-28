@@ -84,7 +84,7 @@ public:
     execute_trajectory_gripper();
 
     RCLCPP_INFO(LOGGER, "Approaching object...");
-    setup_waypoints_target(+0.000, +0.000, -0.110);
+    setup_waypoints_target(+0.000, +0.000, -0.095);
     plan_trajectory_cartesian();
     execute_trajectory_cartesian();
 
@@ -95,7 +95,7 @@ public:
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
 
     RCLCPP_INFO(LOGGER, "Retreating...");
-    setup_waypoints_target(+0.000, +0.000, +0.110);
+    setup_waypoints_target(+0.000, +0.000, +0.095);
     plan_trajectory_cartesian();
     execute_trajectory_cartesian();
 
