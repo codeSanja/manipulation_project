@@ -1,6 +1,10 @@
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import PointCloud2
+import pcl
+import numpy as np
+import tf2_ros
+from tf2_ros import TransformException, ConnectivityException
 
 
 class ObjectDetection(Node):
@@ -11,10 +15,67 @@ class ObjectDetection(Node):
             '/wrist_rgbd_depth_sensor/points',
             self.callback,
             10)
+        self.tf_buffer = tf2_ros.Buffer()
+        self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
     def callback(self, msg: PointCloud2) -> None:
         num_points = len(msg.data) // msg.point_step
         self.get_logger().info(f"Received {num_points} points in frame {msg.header.frame_id}")
+        cloud = self.from_ros_msg(msg)
+        if cloud is None:
+            return
+        data = cloud.to_array()
+        self.get_logger().info(f"Cloud in base_link: {cloud.size} points, z from {np.nanmin(data[:, 2]):.3f} to {np.nanmax(data[:, 2]):.3f}")
+
+    def from_ros_msg(self, msg: PointCloud2):
+        try:
+            transform = self.tf_buffer.lookup_transform('base_link',
+                                                        msg.header.frame_id,
+                                                        rclpy.time.Time(),
+                                                        timeout=rclpy.time.Duration(seconds=1.0))
+            translation = np.array([transform.transform.translation.x,
+                                    transform.transform.translation.y,
+                                    transform.transform.translation.z])
+            rotation_quaternion = np.array([transform.transform.rotation.x,
+                                            transform.transform.rotation.y,
+                                            transform.transform.rotation.z,
+                                            transform.transform.rotation.w])
+            rotation_matrix = self.quaternion_to_rotation_matrix(rotation_quaternion)
+
+            point_step = msg.point_step
+            num_points = len(msg.data) // point_step
+            points = []
+            for i in range(num_points):
+                start_index = i * point_step
+                x_bytes = msg.data[start_index:start_index + 4]
+                y_bytes = msg.data[start_index + 4:start_index + 8]
+                z_bytes = msg.data[start_index + 8:start_index + 12]
+                x = np.frombuffer(x_bytes, dtype=np.float32)[0]
+                y = np.frombuffer(y_bytes, dtype=np.float32)[0]
+                z = np.frombuffer(z_bytes, dtype=np.float32)[0]
+                point = np.array([x, y, z])
+                rotated_point = np.dot(rotation_matrix, point)
+                relative_point = rotated_point + translation
+                points.append(relative_point)
+
+            data = np.array(points, dtype=np.float32)
+            assert data.shape[1] == 3, "Number of fields must be 3"
+            cloud = pcl.PointCloud()
+            cloud.from_array(data)
+            return cloud
+        except (TransformException, ConnectivityException) as e:
+            self.get_logger().error(f"Transform lookup failed: {e}")
+            return None
+        except Exception as e:
+            self.get_logger().error(f"Error in from_ros_msg: {e}")
+            return None
+
+    def quaternion_to_rotation_matrix(self, q: np.ndarray) -> np.ndarray:
+        x, y, z, w = q
+        rotation_matrix = np.array([[1 - 2*y**2 - 2*z**2, 2*x*y - 2*z*w, 2*x*z + 2*y*w],
+                                    [2*x*y + 2*z*w, 1 - 2*x**2 - 2*z**2, 2*y*z - 2*x*w],
+                                    [2*x*z - 2*y*w, 2*y*z + 2*x*w, 1 - 2*x**2 - 2*y**2]])
+        return rotation_matrix
 
 
 def main(args=None) -> None:
