@@ -93,7 +93,11 @@ public:
     execute_trajectory_cartesian();
 
     RCLCPP_INFO(LOGGER, "Closing Gripper...");
-    setup_joint_value_gripper(+0.67);
+    setup_joint_value_gripper(+0.61);
+    plan_trajectory_gripper();
+    execute_trajectory_gripper();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+    setup_joint_value_gripper(+0.66);
     plan_trajectory_gripper();
     execute_trajectory_gripper();
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
