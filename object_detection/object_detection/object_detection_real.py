@@ -41,8 +41,8 @@ class ObjectDetection(Node):
             cloud = self.from_ros_msg(msg)
             if cloud is None:
                 return
-            filtered_cloud_plane = self.filter_cloud(cloud, max_x_dist=1.0, min_height=-0.02, max_height=0.0)
-            filtered_cloud_objects = self.filter_cloud(cloud, max_x_dist=1.0, min_height=0.005, max_height=0.1)
+            filtered_cloud_plane = self.filter_cloud(cloud, max_x_dist=0.5, min_height=0.0, max_height=0.06)
+            filtered_cloud_objects = self.filter_cloud(cloud, max_x_dist=0.5, min_height=0.07, max_height=0.15)
 
             plane_indices, plane_coefficients, plane_cloud = self.extract_plane(filtered_cloud_plane)
 

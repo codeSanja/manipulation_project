@@ -13,13 +13,13 @@ class StaticTransformPublisher:
         static_transform_stamped.header.stamp = self.node.get_clock().now().to_msg()
         static_transform_stamped.header.frame_id = 'base_link'
         static_transform_stamped.child_frame_id = 'camera_depth_optical_frame'
-        static_transform_stamped.transform.translation.x = 0.0
-        static_transform_stamped.transform.translation.y = 0.0
-        static_transform_stamped.transform.translation.z = 0.0
-        static_transform_stamped.transform.rotation.x = 0.0
-        static_transform_stamped.transform.rotation.y = 0.0
-        static_transform_stamped.transform.rotation.z = 0.0
-        static_transform_stamped.transform.rotation.w = 1.0
+        static_transform_stamped.transform.translation.x = 0.480
+        static_transform_stamped.transform.translation.y = 0.605
+        static_transform_stamped.transform.translation.z = 0.180
+        static_transform_stamped.transform.rotation.x = 0.000
+        static_transform_stamped.transform.rotation.y = 0.766
+        static_transform_stamped.transform.rotation.z = -0.643
+        static_transform_stamped.transform.rotation.w = 0.000
         self.broadcaster.sendTransform(static_transform_stamped)
 
     def spin(self) -> None:
