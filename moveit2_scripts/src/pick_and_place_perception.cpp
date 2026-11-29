@@ -88,18 +88,18 @@ public:
     execute_trajectory_gripper();
 
     RCLCPP_INFO(LOGGER, "Approaching object...");
-    setup_waypoints_target(+0.000, +0.000, -0.095);
+    setup_waypoints_target(+0.000, +0.000, -0.085);
     plan_trajectory_cartesian();
     execute_trajectory_cartesian();
 
     RCLCPP_INFO(LOGGER, "Closing Gripper...");
-    setup_joint_value_gripper(+0.61);
+    setup_joint_value_gripper(+0.67);
     plan_trajectory_gripper();
     execute_trajectory_gripper();
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
 
     RCLCPP_INFO(LOGGER, "Retreating...");
-    setup_waypoints_target(+0.000, +0.000, +0.095);
+    setup_waypoints_target(+0.000, +0.000, +0.085);
     plan_trajectory_cartesian();
     execute_trajectory_cartesian();
 
@@ -154,7 +154,7 @@ private:
     geometry_msgs::msg::Pose box_pose;
     box_pose.position.x = 0.335;
     box_pose.position.y = -0.10;
-    box_pose.position.z = -0.016;
+    box_pose.position.z = -0.026;
     box_pose.orientation.w = 1.0;
 
     table.primitives.push_back(box);
